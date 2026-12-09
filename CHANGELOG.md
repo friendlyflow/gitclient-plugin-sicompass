@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3
+
+- On Windows the plugin needs no Visual C++ Redistributable any more: the C runtime is built into it.
+- On Windows the folder you return to after closing a repository is written the Windows way (`C:\Users\...`), where it came out half with forward slashes.
+- Dependencies updated.
+
 ## 0.3.2
 
 - A file or branch with a bracket in its name can be entered, staged and checked out, and Enter on the commit message no longer adds backslashes to it.
