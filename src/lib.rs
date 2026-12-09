@@ -3392,6 +3392,8 @@ mod tests {
         );
     }
 
+    // Windows file names cannot contain `<` or `>`.
+    #[cfg(unix)]
     #[test]
     fn a_file_name_containing_markup_is_rendered_inert() {
         // Unescaped, this row would be a live editable field named after part
@@ -4591,6 +4593,7 @@ mod markup_tests {
     const BACKSLASH: &str = r"ends in a backslash\";
     const HOSTILE: [&str; 4] = [BOLD, STYLE, INPUT, BACKSLASH];
     /// What a file can really be called: none of them has a `/`.
+    #[cfg(unix)]
     const FILE_NAMES: [&str; 5] = [
         "<b>x",
         "<style>li { color: red }",
@@ -4753,6 +4756,9 @@ mod markup_tests {
     }
 
     /// `<b>x` is a legal branch name.
+    // Not on Windows: a branch is a file under `.git/refs/heads`, and a file
+    // name there cannot contain `<` or `>`.
+    #[cfg(unix)]
     #[test]
     fn a_branch_is_shown_literally_and_reached_by_its_real_name() {
         let name = "<b>x";
@@ -4951,6 +4957,9 @@ mod markup_tests {
     }
 
     /// A branch name typed into a command's row goes to git as typed.
+    // Not on Windows: a branch is a file under `.git/refs/heads`, and a file
+    // name there cannot contain `<` or `>`.
+    #[cfg(unix)]
     #[test]
     fn a_typed_branch_name_reaches_git_as_typed() {
         let f = Fixture::new();

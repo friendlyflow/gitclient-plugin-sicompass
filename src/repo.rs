@@ -61,8 +61,8 @@ pub fn discover(git: &Git, dir: &Path) -> Option<RepoInfo> {
     let text = out.text();
     let mut lines = text.lines();
     let bare = lines.next()? == "true";
-    let git_dir = PathBuf::from(lines.next()?);
-    let common_dir = PathBuf::from(lines.next()?);
+    let git_dir = native_path(lines.next()?);
+    let common_dir = native_path(lines.next()?);
 
     // `--show-toplevel` fails outright in a bare repository ("this operation
     // must be run in a work tree"), so it is asked for separately and only when
@@ -74,7 +74,7 @@ pub fn discover(git: &Git, dir: &Path) -> Option<RepoInfo> {
         if !top.ok() {
             return None;
         }
-        PathBuf::from(top.text())
+        native_path(&top.text())
     };
 
     Some(RepoInfo {
@@ -84,6 +84,21 @@ pub fn discover(git: &Git, dir: &Path) -> Option<RepoInfo> {
         common_dir,
         bare,
     })
+}
+
+/// A path as git prints it, in this platform's own form.
+///
+/// Git for Windows prints `C:/Users/me/repo`, with forward slashes. Windows
+/// opens that fine, but the root becomes `current_path()` and the folder the
+/// listing returns to on close and on restart, where it would read
+/// `C:/Users/me/repo` next to every other path's `C:\Users\me\repo`, and a
+/// folder entered from it would come out as `C:/Users/me/repo\src`.
+fn native_path(printed: &str) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(printed.replace('/', "\\"))
+    } else {
+        PathBuf::from(printed)
+    }
 }
 
 #[cfg(test)]
@@ -126,14 +141,33 @@ pub(crate) mod fixture {
             f.run(["config", "user.name", "Test"]);
             f.run(["config", "user.email", "test@example.invalid"]);
             f.run(["config", "commit.gpgsign", "false"]);
+            // Git for Windows' own system config sets `core.autocrlf=true`, and
+            // the provider's git reads it, so a file it checks out (a discard,
+            // a stash) comes back as `one\r\n`. That is the machine's setting,
+            // not the plugin's behaviour, so the repository pins it.
+            f.run(["config", "core.autocrlf", "false"]);
             f
         }
 
         /// The worktree root, canonicalised: `/tmp` is a symlink to
         /// `/private/tmp` on macOS and git reports the resolved path, so an
         /// un-canonicalised comparison fails there and nowhere else.
+        ///
+        /// On Windows `canonicalize` returns the verbatim form,
+        /// `\\?\C:\Users\...`, which git never prints, so that prefix is
+        /// dropped again.
         pub fn path(&self) -> std::path::PathBuf {
-            self.dir.path().canonicalize().unwrap()
+            let canonical = self.dir.path().canonicalize().unwrap();
+            #[cfg(windows)]
+            {
+                let s = canonical.to_string_lossy();
+                if let Some(rest) = s.strip_prefix(r"\\?\")
+                    && rest.as_bytes().get(1) == Some(&b':')
+                {
+                    return std::path::PathBuf::from(rest);
+                }
+            }
+            canonical
         }
 
         pub fn git(&self) -> Git {
